@@ -65,7 +65,14 @@ class EAD:
         # Parse with lxml and handle the default EAD namespace
         parser = etree.XMLParser(recover=True)
         root = etree.fromstring(xml_text.encode("utf-8"), parser=parser)
-        ns = {"ead": root.nsmap.get(None)}
+        if root.nsmap.get(None) is None and not root.tag.startswith("{"):
+            # EmpireADC: DTD-style EAD 2002 with no xmlns; put its elements in the EAD namespace
+            for el in root.iter():
+                if isinstance(el.tag, str) and not el.tag.startswith("{"):
+                    el.tag = "{urn:isbn:1-931666-22-9}" + el.tag
+            ns = {"ead": "urn:isbn:1-931666-22-9"}
+        else:
+            ns = {"ead": root.nsmap.get(None)}
         
         # Get top-level archdesc
         arch = root.find(".//ead:archdesc", namespaces=ns)
