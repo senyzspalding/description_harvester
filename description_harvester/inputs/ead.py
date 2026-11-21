@@ -152,7 +152,8 @@ class EAD:
         record.repository = repository or ""
         record.collection_name = collection_name
         record.title = title
-        record.level = elem.get("level") or (did.findtext("ead:level", namespaces=ns) if did is not None else "unknown")
+        # EmpireADC: also fall back to "unknown" when there is a <did> but no @level
+        record.level = elem.get("level") or (did.findtext("ead:level", namespaces=ns) if did is not None else None) or "unknown"
 
         # Parse dates and extents from the element's DID
         if did is not None:
