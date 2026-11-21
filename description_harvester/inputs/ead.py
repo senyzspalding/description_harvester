@@ -546,7 +546,7 @@ class EAD:
 
     def _text_of(self, el):
         """Extract text content from element."""
-        if el is None:
+        if el is None or not isinstance(el.tag, str):  # EmpireADC: XML comments / PIs have no text
             return None
         return " ".join(el.itertext()).strip()
 
