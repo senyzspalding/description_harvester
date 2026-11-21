@@ -168,7 +168,11 @@ class Arclight():
             solrDocument (SolrCollection): a solr collection document containing nested solr component docs
         """
 
-        if record.level.lower() == "collection":
+        # EmpireADC: the top of the EAD (archdesc) is the collection whatever its @level says
+        # (recordgrp, series, "Record Group", ...); otherwise those files fail with KeyError
+        # 'collection_name', or reuse the previous file's inherited_data in a multi-file run.
+        is_top = recursive_level == 0
+        if is_top:
             solrDocument = SolrCollection()
             solrDocument.ead_ssi = [record.collection_id]
             solrDocument._nest_path_ = "/"
@@ -234,7 +238,7 @@ class Arclight():
             solrDocument.normalized_title_ssm = [solrDocument.normalized_date_ssm[0]]
         solrDocument.component_level_isim = [recursive_level]
         #solrDocument.collection_title_tesim = solrDocument.normalized_title_ssm
-        if record.level.lower() == "collection":
+        if is_top:
             solrDocument.id = record.id.replace(".", "-")
             solrDocument.unitid_ssm = [record.collection_id]
             solrDocument.unitid_tesim = [record.collection_id]
