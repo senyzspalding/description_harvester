@@ -120,7 +120,12 @@ class EAD:
         # Build the component
         record = Component()
         record_id = None
-        if "id" in elem.attrib:
+        if recursive_level == 0 and collection_id:
+            # EmpireADC (issue #15): the collection uses the eadid (passed in as collection_id),
+            # the same prefix its components get, so parent ids resolve and re-harvests don't
+            # create a second collection under unitid or archdesc/@id.
+            record_id = collection_id
+        elif "id" in elem.attrib:
             record_id = elem.get("id")
         else:
             uid_el = elem.find("ead:did/ead:unitid", namespaces=ns)
