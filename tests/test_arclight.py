@@ -1270,3 +1270,32 @@ class TestNestPath:
         assert len(result_dict["components"]) == 1
         assert "_nest_path_" in result_dict["components"][0]
         assert result_dict["components"][0]["_nest_path_"] == "/0"
+
+
+class TestCleanTerms:
+    """EmpireADC patch 0008: facet terms are cleaned so the same term is one facet value."""
+
+    def test_whitespace_period_and_case_variants_merge(self):
+        arclight = Arclight(Mock(), [])
+        assert arclight.clean_terms(["account\n      books", "Account books.", "Account books"], capitalize=True) == ["Account books"]
+
+    def test_abbreviations_and_initials_keep_their_period(self):
+        arclight = Arclight(Mock(), [])
+        terms = ["Smith, John, Jr.", "Acme Co.", "Albany (N.Y.)", "Maps, etc.", "Doe, J.", "United States. Army.", "Death row.", "Poems..", "Buffalo (N.Y.).", "Group.--Connecticut--Glastonbury.", "Box 8."]
+        assert arclight.clean_terms(terms) == ["Smith, John, Jr.", "Acme Co.", "Albany (N.Y.)", "Maps, etc.", "Doe, J.", "United States. Army", "Death row", "Poems", "Buffalo (N.Y.)", "Group.--Connecticut--Glastonbury", "Box 8"]
+
+    def test_names_are_not_capitalized_and_empty_values_dropped(self):
+        arclight = Arclight(Mock(), [])
+        assert arclight.clean_terms(["de la Cruz, Juan", "  ", None, "."]) == ["de la Cruz, Juan"]
+
+    def test_convert_cleans_controlled_access_fields(self):
+        arclight = Arclight(Mock(), [])
+        collection = create_minimal_component("coll001", "collection", "Test Collection")
+        collection.dates = [Date(expression="1950-1960")]
+        collection.genreform = ["photograph\n      albums", "Photograph albums.", "Correspondence"]
+        collection.subjects = ["Railroads.", "railroads"]
+        collection.places = ["Albany (N.Y.)", "albany (N.Y.)"]
+        result = arclight.convert(collection, "Test Repository")
+        assert result.genreform_ssim == ["Photograph albums", "Correspondence"]
+        assert result.access_subjects_ssim == ["Railroads"]
+        assert result.geogname_ssim == ["Albany (N.Y.)"]

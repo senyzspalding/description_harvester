@@ -60,6 +60,53 @@ class Arclight():
         return solrComponent
 
 
+    # Lowercase abbreviations that keep their period at the end of a term (capitalized ones up to 3 letters always do).
+    _ABBREVIATIONS = {"etc", "ed", "eds", "rev", "inc", "ltd", "corp", "dept", "assn", "bros", "esq", "approx", "ca"}
+
+    def clean_terms(self, values, capitalize=False):
+        """
+        Cleans controlled-access terms used as facet values (names, subjects, genre/form, places).
+
+        Collapses runs of whitespace (EAD line breaks and indentation), drops a trailing cataloguing period,
+        optionally upper-cases a lowercase first letter, and removes the duplicates this creates, keeping order.
+        So "account\n      books", "Account books." and "Account books" all become "Account books".
+
+        Args:
+            values (list of str): Terms as read from the EAD.
+            capitalize (bool): Upper-case the first character when it is a lowercase letter.
+
+        Returns:
+            list of str: Cleaned, de-duplicated terms.
+        """
+        cleaned = []
+        for value in values or []:
+            if value is None:
+                continue
+            term = " ".join(str(value).split())
+            # A trailing period is cataloguing punctuation ("Account books.", "Death row.") unless the last word is
+            # an initial, has inner periods, or is a short abbreviation ("J.", "U.S.", "Jr.", "Co.", "Inc.", "etc."): keep those.
+            while term.endswith(".."):
+                term = term[:-1]
+            if term.endswith(".") and len(term) > 1:
+                last_word = re.split(r"\s+|--", term[:-1].strip())[-1].lstrip("(\"'")
+                abbreviation = (
+                    not last_word.endswith(")")
+                    and not last_word.isdigit()
+                    and (
+                        len(last_word) == 1
+                        or "." in last_word
+                        or (len(last_word) <= 3 and last_word[:1].isupper())
+                        or last_word.lower() in self._ABBREVIATIONS
+                    )
+                )
+                if not abbreviation:
+                    term = term[:-1].rstrip()
+            if capitalize and term[:1].islower():
+                term = term[0].upper() + term[1:]
+            if any(c.isalnum() for c in term) and term not in cleaned:
+                cleaned.append(term)
+        return cleaned
+
     def strip_text(self, note_text):
         """
         Takes a string or list of strings, strips out any HTML tags, and returns a single clean string.
@@ -338,6 +385,7 @@ class Arclight():
                 setattr(solrDocument, "creator_" + agent_translations[creator.agent_type].rsplit("_", 1)[0] + "_ssim", [creator.name])
             else:
                 names.append(creator.name)
+        creators = self.clean_terms(creators)
         solrDocument.creator_ssm = creators
         solrDocument.creator_ssim = creators
         solrDocument.creator_sort = min(creators) if creators else ""
@@ -345,18 +393,21 @@ class Arclight():
             names.append(agent.name)
             if agent.agent_type in agent_translations.keys():
                 setattr(solrDocument, agent_translations[agent.agent_type], [agent.name])
+        names = self.clean_terms(names)
         solrDocument.names_ssim = names
         solrDocument.names_coll_ssim = names
 
-        solrDocument.access_subjects_ssm = record.subjects
-        solrDocument.access_subjects_ssim = record.subjects
-        solrDocument.genreform_ssim = record.genreform
+        subjects = self.clean_terms(record.subjects, capitalize=True)
+        solrDocument.access_subjects_ssm = subjects
+        solrDocument.access_subjects_ssim = subjects
+        solrDocument.genreform_ssim = self.clean_terms(record.genreform, capitalize=True)
 
         # Seems imprecise, but this is how what the existing indexer does.
         # Still does this as of v1.4
-        solrDocument.geogname_ssm = record.places
-        solrDocument.geogname_ssim = record.places
-        solrDocument.places_ssim = record.places
+        places = self.clean_terms(record.places, capitalize=True)
+        solrDocument.geogname_ssm = places
+        solrDocument.geogname_ssim = places
+        solrDocument.places_ssim = places
 
         # Notes
         notes = [
