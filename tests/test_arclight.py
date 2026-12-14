@@ -1299,3 +1299,20 @@ class TestCleanTerms:
         assert result.genreform_ssim == ["Photograph albums", "Correspondence"]
         assert result.access_subjects_ssim == ["Railroads"]
         assert result.geogname_ssim == ["Albany (N.Y.)"]
+
+
+class TestSquashTitles:
+    """EmpireADC patch 0009: titles and dates (and so the collection facet) have no EAD line breaks or indentation."""
+
+    def test_collection_title_date_and_facet_are_single_spaced(self):
+        arclight = Arclight(Mock(), [])
+        collection = create_minimal_component("coll001", "collection", "The City of Hudson Postcards\n      collection")
+        collection.dates = [Date(expression="1900 -\n      2010")]
+        result = arclight.convert(collection, "Test Repository")
+        assert result.title_ssm == ["The City of Hudson Postcards collection"]
+        assert result.normalized_title_ssm[0].startswith("The City of Hudson Postcards collection, ")
+        assert "\n" not in result.normalized_title_ssm[0] and "  " not in result.normalized_title_ssm[0]
+        assert result.collection_ssim == result.normalized_title_ssm
+
+    def test_squash(self):
+        assert Arclight.squash("  a\n   b\tc  ") == "a b c"

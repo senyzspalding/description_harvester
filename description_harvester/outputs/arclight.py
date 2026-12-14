@@ -107,6 +107,16 @@ class Arclight():
                 cleaned.append(term)
         return cleaned
 
+    @staticmethod
+    def squash(text):
+        """
+        Collapses runs of whitespace (EAD line breaks and indentation) to single spaces and trims the ends.
+
+        Titles and dates become facet values (collection_ssim is the collection's normalized title), and Solr only
+        matches a facet value exactly, so "Postcards\n      collection" and "Postcards collection" must not differ.
+        """
+        return " ".join(str(text).split())
+
     def strip_text(self, note_text):
         """
         Takes a string or list of strings, strips out any HTML tags, and returns a single clean string.
@@ -263,11 +273,12 @@ class Arclight():
         if len(date_set) > 0:
             solrDocument.date_range_isim = list(range(min(date_set), max(date_set) + 1))
         solrDocument.unitdate_ssm = dates
-        solrDocument.normalized_date_ssm = [", ".join(string_dates)]
+        # EmpireADC: collapse EAD line breaks/indentation ("1900 -\n      2010") so titles and the collection facet match
+        solrDocument.normalized_date_ssm = [self.squash(", ".join(string_dates))]
         
         if record.title:
-            solrDocument.title_ssm = [self.strip_text(record.title)]
-            solrDocument.title_tesim = [self.strip_text(record.title)]
+            solrDocument.title_ssm = [self.squash(self.strip_text(record.title))]
+            solrDocument.title_tesim = [self.squash(self.strip_text(record.title))]
             if "<emph" in record.title:
                 solrDocument.title_html_tesm = [self.replace_emph_tags(record.title)]
             else:
