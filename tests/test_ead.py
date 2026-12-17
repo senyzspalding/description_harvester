@@ -775,3 +775,27 @@ def test_controlaccess_hierarchical_components():
 
 
 
+
+
+def test_component_ids_unique_within_finding_aid(tmp_path):
+    """EmpireADC patch 0011: components with no @id (falling back to unitid or eadid) get _2, _3..."""
+    ead = tmp_path / "dup.xml"
+    ead.write_text(
+        '<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>dup001</eadid></eadheader>'
+        '<archdesc level="recordgrp"><did><unittitle>Dup</unittitle></did><dsc>'
+        '<c01 level="file"><did><unittitle>A</unittitle></did></c01>'
+        '<c01 level="file"><did><unittitle>B</unittitle></did></c01>'
+        '<c01 level="file"><did><unitid>Box 1</unitid><unittitle>C</unittitle></did>'
+        '<c02 level="item"><did><unitid>Box 1</unitid><unittitle>D</unittitle></did></c02></c01>'
+        '</dsc></archdesc></ead>',
+        encoding="utf-8",
+    )
+    record = EAD(str(ead)).read(ead)
+    ids = []
+    def walk(c):
+        for child in c.components:
+            ids.append(child.id)
+            walk(child)
+    walk(record)
+    assert ids == ["dup001", "dup001_2", "Box_1", "Box_1_2"]
+    assert len(set(ids)) == len(ids)

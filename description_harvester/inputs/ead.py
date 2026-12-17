@@ -147,6 +147,21 @@ class EAD:
         if not record_id:
             raise ValueError("No identifier found (@id, unitid, or eadid)")
         record.id = record_id.replace(" ", "_")
+        # EmpireADC: component ids must be unique within a finding aid. Components with no @id fall back to
+        # their unitid ("Box 1") or the eadid, so many can share one id; Solr then returns several documents
+        # with the same id and ArcLight fails to parse the response (JSON duplicate key). A repeat gets
+        # _2, _3... in document order, so ids stay the same from one harvest to the next.
+        if recursive_level == 0:
+            self._used_ids = set()
+        else:
+            used = getattr(self, "_used_ids", None)
+            if used is None:
+                used = self._used_ids = set()
+            base, n = record.id, 1
+            while record.id.replace(".", "-") in used:
+                n += 1
+                record.id = f"{base}_{n}"
+            used.add(record.id.replace(".", "-"))
 
         record.collection_id = collection_id or ""
         record.repository = repository or ""
