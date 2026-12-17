@@ -237,8 +237,18 @@ class Arclight():
             solrDocument = SolrComponent()
             solrDocument._nest_path_ = nest_path
 
+        if not is_top and (record.level or "").strip().lower() == "collection":
+            # EmpireADC: a component inside the finding aid marked level="collection" is shown as a series, as
+            # the old site's ArchivesSpace and OAI harvests did, so it is not counted as a separate finding aid.
+            record.level = "series"
         solrDocument.level_ssm = [record.level.title().lower()]
-        solrDocument.level_ssim = [record.level.title()]
+        if is_top:
+            # EmpireADC: in the Level facet the finding aid itself is always "Collection", whatever
+            # archdesc/@level says (recordgrp, otherlevel, "Record Group", fonds...), as ArcLight's own indexer
+            # does; level_ssm keeps the EAD's level for display.
+            solrDocument.level_ssim = ["Collection"]
+        else:
+            solrDocument.level_ssim = [record.level.title()]
 
         dates = []
         string_dates = []

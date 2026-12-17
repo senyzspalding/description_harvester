@@ -1316,3 +1316,35 @@ class TestSquashTitles:
 
     def test_squash(self):
         assert Arclight.squash("  a\n   b\tc  ") == "a b c"
+
+
+class TestTopIsCollection:
+    """EmpireADC patch 0010: in the Level facet the finding aid is Collection whatever archdesc/@level says."""
+
+    @pytest.mark.parametrize("level", ["recordgrp", "otherlevel", "Record Group", "fonds", "series"])
+    def test_top_record_level_is_collection(self, level):
+        arclight = Arclight(Mock(), [])
+        collection = create_minimal_component("coll001", level, "Test Collection")
+        child = create_minimal_component("comp001", "series", "Series 1")
+        child.collection_id = "coll001"
+        collection.components.append(child)
+        result = arclight.convert(collection, "Test Repository")
+        assert result.level_ssim == ["Collection"]
+        assert result.level_ssm == [level.title().lower()]
+        assert result.components[0].level_ssim == ["Series"]
+
+    @pytest.mark.parametrize("level", ["collection", "Collection"])
+    def test_nested_collection_component_is_series(self, level):
+        arclight = Arclight(Mock(), [])
+        collection = create_minimal_component("coll001", "collection", "Test Collection")
+        child = create_minimal_component("comp001", level, "Part 1")
+        child.collection_id = "coll001"
+        grandchild = create_minimal_component("comp002", "file", "Folder 1")
+        grandchild.collection_id = "coll001"
+        child.components.append(grandchild)
+        collection.components.append(child)
+        result = arclight.convert(collection, "Test Repository")
+        assert result.level_ssim == ["Collection"]
+        assert result.components[0].level_ssm == ["series"]
+        assert result.components[0].level_ssim == ["Series"]
+        assert "collection" not in [l.lower() for l in result.components[0].components[0].parent_levels_ssm[1:]]
