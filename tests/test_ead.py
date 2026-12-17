@@ -799,3 +799,22 @@ def test_component_ids_unique_within_finding_aid(tmp_path):
     walk(record)
     assert ids == ["dup001", "dup001_2", "Box_1", "Box_1_2"]
     assert len(set(ids)) == len(ids)
+
+
+def test_notes_without_p_are_kept(tmp_path):
+    """EmpireADC patch 0012: notes with no <p> (custom wrapper, list) are indexed; <p> notes have no stray </p>."""
+    ead = tmp_path / "notes.xml"
+    ead.write_text(
+        '<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>n001</eadid></eadheader>'
+        '<archdesc level="collection"><did><unittitle>Notes</unittitle></did>'
+        '<processinfo><p>Processed 1991.</p>\n   </processinfo>'
+        '<otherfindaid><ESLNDOC>https://example.org/guide.pdf</ESLNDOC></otherfindaid>'
+        '<relatedmaterial><list><item>One</item><item>Two</item></list></relatedmaterial>'
+        '</archdesc></ead>',
+        encoding="utf-8",
+    )
+    record = EAD(str(ead)).read(ead)
+    assert record.processinfo == ["Processed 1991."]
+    assert "https://example.org/guide.pdf" in record.otherfindaid[0]
+    assert "xmlns" not in record.otherfindaid[0]
+    assert record.relatedmaterial == ["<ul><li>One</li><li>Two</li></ul>"]

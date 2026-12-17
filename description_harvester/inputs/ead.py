@@ -291,7 +291,7 @@ class EAD:
         if p_els:
             for p in p_els:
                 # Serialize to string to preserve inline tags like <emph>
-                text = etree.tostring(p, encoding='unicode', method='html')
+                text = etree.tostring(p, encoding='unicode', method='html', with_tail=False)  # EmpireADC: tail made the '</p>' check fail
                 # Remove the <p></p> wrapper that etree.tostring adds
                 if text.startswith('<p'):
                     text = text[text.find('>')+1:]
@@ -307,7 +307,11 @@ class EAD:
             for cl in chronlists:
                 paragraphs.append(self._render_chronlist(cl, ns))
 
-        return paragraphs
+        # EmpireADC: upstream returned here unconditionally, so a note with no <p> (plain text, <list>,
+        # <address>, or <otherfindaid><ESLNDOC>https://...pdf</ESLNDOC>) was indexed empty. Only return
+        # when something was found; otherwise use the fallbacks below.
+        if paragraphs:
+            return paragraphs
 
         # Otherwise, collect text of child elements excluding <head>
         if el.text and el.text.strip():
@@ -329,6 +333,11 @@ class EAD:
                 continue
             # Serialize child to preserve inline tags like <emph>
             text = etree.tostring(child, encoding='unicode', method='html')
+            # EmpireADC: drop the EAD namespace declarations lxml writes on each copied element, and
+            # make EAD lists HTML lists
+            text = re.sub(r'\s+xmlns(:\w+)?="[^"]*"', '', text)
+            text = re.sub(r'<list\b[^>]*>', '<ul>', text); text = text.replace('</list>', '</ul>')
+            text = re.sub(r'<item\b[^>]*>', '<li>', text); text = text.replace('</item>', '</li>')
             text = text.strip()
             if text:
                 text = self._normalize_ead_tags(text)
