@@ -18,6 +18,7 @@ Example usage in a plugin:
 import requests
 from requests.exceptions import Timeout, ConnectionError, RequestException, SSLError
 from typing import Optional, Union, List, Dict, Any
+import re
 import time
 import os
 
@@ -271,6 +272,17 @@ def extract_metadata_fields(manifest: Dict[str, Any]) -> Dict[str, Any]:
     return metadata
 
 
+def _looks_like_web_page(response, text: str) -> bool:
+    """True if a response that should be plain text is an HTML page instead.
+
+    Checks the Content-Type header and, as servers don't always set it right, the start of the body.
+    """
+    content_type = str(response.headers.get("Content-Type") or "").lower()
+    if "text/html" in content_type or "application/xhtml" in content_type:
+        return True
+    return bool(re.match(r"\s*(<\?xml[^>]*>\s*)?(<!doctype html|<html[\s>])", text[:1000], re.IGNORECASE))
+
+
 def fetch_text_content(url: str, format_hint: Optional[str] = None, timeout: int = 30, retries: int = 3, backoff_factor: float = 1.0) -> Optional[str]:
     """Fetch text content from various formats (plain text, hOCR, ALTO XML) with timeout handling.
     
@@ -311,7 +323,14 @@ def fetch_text_content(url: str, format_hint: Optional[str] = None, timeout: int
             
             # Plain text
             if "text/plain" in format_lower or ".txt" in format_lower:
-                return response.text.strip()
+                text = response.text.strip()
+                # A rendering can be redirected to a web page (a login, error or bot-check page such as
+                # Cloudflare Turnstile). Indexed as full text, it would make every item match that page's words.
+                if _looks_like_web_page(response, text):
+                    print(f"Warning: Expected plain text from {url} but got a web page "
+                          f"(final URL {response.url}); skipping text content")
+                    return None
+                return text
             
             # hOCR (HTML with OCR data)
             elif "hocr" in format_lower or "text/html" in format_lower:

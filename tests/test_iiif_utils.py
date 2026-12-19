@@ -544,3 +544,36 @@ class TestEnrichDaoFromManifest:
         enrich_dao_from_manifest(dao, manifest=SAMPLE_MANIFEST_V3)
         
         assert dao.text_content == "Full text from manifest"
+
+
+class TestFetchTextContentWebPage:
+    """A text rendering that is redirected to a web page (e.g. a bot check) is not indexed as text."""
+
+    def _response(self, body, content_type):
+        response = Mock()
+        response.status_code = 200
+        response.text = body
+        response.headers = {"Content-Type": content_type}
+        response.url = "https://example.org/challenge?next=/item/content.txt"
+        return response
+
+    @patch("description_harvester.iiif_utils.requests.get")
+    def test_plain_text_is_returned(self, mock_get):
+        mock_get.return_value = self._response("  Dear Sir, I write to you...  ", "text/plain; charset=utf-8")
+        assert fetch_text_content("https://example.org/item/content.txt", format_hint="text/plain") == "Dear Sir, I write to you..."
+
+    @patch("description_harvester.iiif_utils.requests.get")
+    def test_html_content_type_is_skipped(self, mock_get):
+        mock_get.return_value = self._response("<!DOCTYPE html><html><head><title>Are you human?</title></head></html>", "text/html; charset=utf-8")
+        assert fetch_text_content("https://example.org/item/content.txt", format_hint="text/plain") is None
+
+    @patch("description_harvester.iiif_utils.requests.get")
+    def test_html_body_with_wrong_content_type_is_skipped(self, mock_get):
+        mock_get.return_value = self._response("\n<html lang=\"en\"><body>Verify you are human</body></html>", "text/plain")
+        assert fetch_text_content("https://example.org/item/content.txt", format_hint="text/plain") is None
+
+    @patch("description_harvester.iiif_utils.requests.get")
+    def test_text_mentioning_html_is_kept(self, mock_get):
+        body = "Minutes of the meeting. The word <html> appears much later in this long transcript. " * 20
+        mock_get.return_value = self._response(body, "text/plain")
+        assert fetch_text_content("https://example.org/item/content.txt", format_hint="text/plain") == body.strip()
